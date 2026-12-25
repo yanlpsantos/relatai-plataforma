@@ -1,0 +1,218 @@
+# Ambiente de desenvolvimento do RelatAI.
+#   make up        (ou: cp .env.example .env && docker compose up --build)
+# Todas as portas são publicadas apenas em 127.0.0.1.
+
+name: relatai-demo
+
+x-postgres-healthcheck: &pg-healthcheck
+  interval: 5s
+  timeout: 3s
+  retries: 30
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: relatai
+      POSTGRES_USER: relatai
+      POSTGRES_PASSWORD: ${RELATAI_DB_PASSWORD:-relatai}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/postgres-internal/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${RELATAI_DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relatai -d relatai"]
+      <<: *pg-healthcheck
+
+  hr-demo-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: hr_demo
+      POSTGRES_USER: hr_owner
+      POSTGRES_PASSWORD: ${HR_DEMO_OWNER_PASSWORD:-hr_owner}
+      HR_DEMO_READER_PASSWORD: ${HR_DEMO_READER_PASSWORD:?copie .env.example para .env}
+    volumes:
+      - hr-demo-data:/var/lib/postgresql/data
+      - ./docker/hr-demo/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${HR_DEMO_DB_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hr_owner -d hr_demo"]
+      <<: *pg-healthcheck
+
+  # --- O mesmo banco fictício de RH em outros bancos (opcionais) -----------------------------
+  # Só sobem quando pedidos (profiles): make demo-mysql | demo-mariadb | demo-sqlserver |
+  # demo-oracle. O schema e os dados são copiados do hr-demo-db por
+  # backend/scripts/seed_demo_engines.py. SQL Server e Oracle usam ~1,5–2 GB de RAM cada.
+  hr-demo-mysql:
+    image: mysql:8.4
+    profiles: ["mysql"]
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${HR_DEMO_MYSQL_ROOT_PASSWORD:-Demo-mysql-1}
+      MYSQL_DATABASE: hr_demo
+      MYSQL_USER: hr_owner
+      MYSQL_PASSWORD: ${HR_DEMO_OWNER_PASSWORD:-hr_owner}
+    volumes:
+      - hr-demo-mysql-data:/var/lib/mysql
+    ports:
+      - "127.0.0.1:${HR_DEMO_MYSQL_PORT:-3306}:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  hr-demo-mariadb:
+    image: mariadb:11.4
+    profiles: ["mariadb"]
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MARIADB_ROOT_PASSWORD: ${HR_DEMO_MYSQL_ROOT_PASSWORD:-Demo-mysql-1}
+      MARIADB_DATABASE: hr_demo
+      MARIADB_USER: hr_owner
+      MARIADB_PASSWORD: ${HR_DEMO_OWNER_PASSWORD:-hr_owner}
+    volumes:
+      - hr-demo-mariadb-data:/var/lib/mysql
+    ports:
+      - "127.0.0.1:${HR_DEMO_MARIADB_PORT:-3307}:3306"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  hr-demo-sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    # Não há imagem ARM: no Apple Silicon roda via Rosetta (Colima com `rosetta: true`).
+    platform: linux/amd64
+    profiles: ["sqlserver"]
+    environment:
+      # Licença do SQL Server Developer Edition: gratuita, só para desenvolvimento e testes.
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${HR_DEMO_MSSQL_SA_PASSWORD:-Demo-sqlserver-1}
+      MSSQL_MEMORY_LIMIT_MB: "1536"
+    volumes:
+      - hr-demo-sqlserver-data:/var/opt/mssql
+    ports:
+      - "127.0.0.1:${HR_DEMO_MSSQL_PORT:-1433}:1433"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+
+  hr-demo-oracle:
+    image: gvenzl/oracle-free:23-slim-faststart
+    profiles: ["oracle"]
+    environment:
+      ORACLE_PASSWORD: ${HR_DEMO_ORACLE_PASSWORD:-Demo-oracle-1}  # SYS e SYSTEM
+      APP_USER: hr  # dono das tabelas, no serviço FREEPDB1
+      APP_USER_PASSWORD: ${HR_DEMO_OWNER_PASSWORD:-hr_owner}
+    volumes:
+      - hr-demo-oracle-data:/opt/oracle/oradata
+    ports:
+      - "127.0.0.1:${HR_DEMO_ORACLE_PORT:-1521}:1521"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 10s
+      retries: 60
+      start_period: 30s
+
+  # Captura todos os e-mails enviados em desenvolvimento (nada sai para a internet).
+  # Caixa de entrada: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.29
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+
+  backend:
+    build:
+      context: ./backend
+      target: dev
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      RELATAI_DATABASE_URL: postgresql+asyncpg://relatai:${RELATAI_DB_PASSWORD:-relatai}@db:5432/relatai
+      RELATAI_TEST_DATABASE_URL: postgresql+asyncpg://relatai:${RELATAI_DB_PASSWORD:-relatai}@db:5432/relatai_test
+      RELATAI_TEST_HR_DEMO_HOST: hr-demo-db
+      RELATAI_TEST_HR_DEMO_PORT: "5432"
+      # Padrão: Mailpit. Para envio real, defina RELATAI_SMTP_* no .env (veja .env.example).
+      RELATAI_SMTP_HOST: ${RELATAI_SMTP_HOST:-mailpit}
+      RELATAI_SMTP_PORT: ${RELATAI_SMTP_PORT:-1025}
+      # Eventos de arquivo nem sempre atravessam o mount da VM (Colima/Docker Desktop): polling.
+      WATCHFILES_FORCE_POLLING: "true"
+    volumes:
+      - ./backend:/app
+    ports:
+      - "127.0.0.1:${RELATAI_API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      hr-demo-db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  # Robô de trabalhos em segundo plano (agendamentos e envios). Em desenvolvimento,
+  # reinicia sozinho quando o código muda (terminando antes o que estiver rodando).
+  worker:
+    build:
+      context: ./backend
+      target: dev
+    command: ["watchfiles", "--filter", "python", "python -m app.jobs.worker", "app"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      RELATAI_DATABASE_URL: postgresql+asyncpg://relatai:${RELATAI_DB_PASSWORD:-relatai}@db:5432/relatai
+      RELATAI_SMTP_HOST: ${RELATAI_SMTP_HOST:-mailpit}
+      RELATAI_SMTP_PORT: ${RELATAI_SMTP_PORT:-1025}
+      WATCHFILES_FORCE_POLLING: "true"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      # O backend roda as migrações ao subir.
+      backend:
+        condition: service_healthy
+    stop_grace_period: 60s
+
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:8000
+      VITE_USE_POLLING: "true"
+    volumes:
+      - ./frontend:/app
+      - frontend-node-modules:/app/node_modules
+    ports:
+      - "127.0.0.1:${RELATAI_WEB_PORT:-5173}:5173"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  db-data:
+  hr-demo-data:
+  hr-demo-mysql-data:
+  hr-demo-mariadb-data:
+  hr-demo-sqlserver-data:
+  hr-demo-oracle-data:
+  frontend-node-modules:

@@ -1,0 +1,11 @@
+Olá, {{ name }}.
+
+Recebemos o cadastro da organização "{{ organization_name }}" no RelatAI.
+Para ativar sua conta, confirme que este e-mail é seu abrindo o link abaixo:
+
+{{ link }}
+
+O link vale por {{ valid_hours }} horas. Se você não fez esse cadastro, ignore este e-mail —
+nenhuma conta será ativada.
+
+— RelatAI

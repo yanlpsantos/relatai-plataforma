@@ -1,0 +1,11 @@
+{% extends "_layout.html" %}
+{% block content %}
+{% for paragraph in paragraphs %}
+<p style="margin:0 0 16px;">{% for line in paragraph %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+{% endfor %}
+{% if empty_note %}
+<p style="margin:0 0 16px;padding:10px 12px;background:#fffbeb;border-radius:8px;color:#92400e;font-size:14px;">{{ empty_note }}</p>
+{% endif %}
+<p style="margin:0;font-size:13px;color:#64748b;">Em anexo: {{ files | join(", ") }}</p>
+{% endblock %}
+{% block footer %}Enviado automaticamente pelo RelatAI, num agendamento criado por {{ creator }} ({{ organization }}). Para deixar de receber, fale com essa pessoa. Esta é uma mensagem automática; não responda.{% endblock %}

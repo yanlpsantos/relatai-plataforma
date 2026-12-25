@@ -1,0 +1,7 @@
+{% extends "_layout.html" %}
+{% block content %}
+<p style="margin:0 0 16px;">Olá, {{ name }}.</p>
+<p style="margin:0 0 16px;">Recebemos o cadastro da organização <strong>{{ organization_name }}</strong> no RelatAI. Para ativar sua conta, confirme que este e-mail é seu:</p>
+{% with url=link, label="Confirmar e-mail" %}{% include "_button.html" %}{% endwith %}
+<p style="margin:0;font-size:13px;color:#64748b;">O link vale por {{ valid_hours }} horas. Se você não fez esse cadastro, ignore este e-mail — nenhuma conta será ativada.</p>
+{% endblock %}

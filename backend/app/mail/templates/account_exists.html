@@ -1,0 +1,8 @@
+{% extends "_layout.html" %}
+{% block content %}
+<p style="margin:0 0 16px;">Olá.</p>
+<p style="margin:0 0 16px;">Alguém tentou criar uma nova conta no RelatAI usando este e-mail, mas ele já está cadastrado.</p>
+<p style="margin:0 0 16px;">Se foi você, basta entrar com sua senha. Se não lembra a senha, você pode redefini-la:</p>
+{% with url=login_link, label="Entrar no RelatAI" %}{% include "_button.html" %}{% endwith %}
+<p style="margin:0;font-size:13px;color:#64748b;">Se não foi você, nenhuma ação é necessária: sua conta continua protegida e nada foi alterado.</p>
+{% endblock %}

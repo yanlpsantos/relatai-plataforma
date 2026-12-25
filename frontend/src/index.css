@@ -1,0 +1,359 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+
+/*
+ * Visual “Papel” (escolhido entre os protótipos; skill taste-skill, protocolo minimalist-ui):
+ * documento branco, menu em tom osso, texto grafite, bordas de 1 px bem claras, cantos de 6 a 12 px,
+ * sombras quase inexistentes e cor só em etiquetas pastel e no azul de foco/links. Sem animações
+ * de entrada: é um sistema, não um site.
+ */
+@theme {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+
+  --color-ink: #2f3437;
+  --color-logo: #1f6c9f;
+
+  /* “brand”: o azul do foco (500) e dos links (700); 50/100 = fundos tingidos (selecionado, info). */
+  --color-brand-50: #e1f3fe;
+  --color-brand-100: #cfe7f6;
+  --color-brand-200: #a9d2ee;
+  --color-brand-300: #7ab8e3;
+  --color-brand-400: #4c9bd4;
+  --color-brand-500: #2e7ab8;
+  --color-brand-600: #1f6c9f;
+  --color-brand-700: #1f6c9f;
+  --color-brand-800: #17537a;
+  --color-brand-900: #0f3a56;
+
+  /* Botão principal e liga/desliga: quase preto (no escuro, quase branco). */
+  --color-primary: #111111;
+  --color-primary-hover: #333333;
+  --color-on-primary: #ffffff;
+  --color-switch: #111111;
+
+  /* Cinzas quentes no lugar do “slate” do Tailwind (o sistema todo usa `slate-*`): 50 = osso,
+     200 = borda, 500 = texto secundário, 950 = títulos. A folha do relatório, no claro, volta aos
+     tons originais (ver `.report-sheet`), para ficar igual ao PDF. */
+  --color-slate-50: #f7f6f3;
+  --color-slate-100: #efeeea;
+  --color-slate-200: #eaeaea;
+  --color-slate-300: #dcdbd7;
+  --color-slate-400: #9b9a96;
+  --color-slate-500: #6f6e6a;
+  --color-slate-600: #5f5e5b;
+  --color-slate-700: #45443f;
+  --color-slate-800: #2f3437;
+  --color-slate-900: #1f2023;
+  --color-slate-950: #111111;
+
+  /* Camadas: moldura (menu, osso) | conteúdo (branco) | cartões quase brancos | “afundado” (osso,
+     cabeçalhos e blocos) | “selecionado” (item aberto do menu). */
+  --color-frame: #f7f6f3;
+  --color-surface: #ffffff;
+  --color-raised: #fbfbfa;
+  --color-sunken: #f7f6f3;
+  --color-selected: #ebeae6;
+
+  /* Etiquetas pastel (pastas, perfis, situação): fundo lavado + texto escuro do mesmo tom. */
+  --color-tag-red: #9f2f2d;
+  --color-tag-red-bg: #fdebec;
+  --color-tag-blue: #1f6c9f;
+  --color-tag-blue-bg: #e1f3fe;
+  --color-tag-green: #346538;
+  --color-tag-green-bg: #edf3ec;
+  --color-tag-yellow: #8a5c00;
+  --color-tag-yellow-bg: #fbf3db;
+  --color-tag-gray: #5f5e5b;
+  --color-tag-gray-bg: #f1f1ef;
+
+  /* Cantos mais secos: botões e campos 6 px, cartões 8 a 12 px. */
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.75rem;
+
+  /* Sombras quase inexistentes (no máximo 0,08 de opacidade). */
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.03);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.04);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.04);
+  --shadow-lg: 0 8px 24px rgb(0 0 0 / 0.05);
+  --shadow-xl: 0 12px 32px rgb(0 0 0 / 0.06);
+  --shadow-2xl: 0 16px 48px rgb(0 0 0 / 0.08);
+}
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-surface text-ink antialiased;
+  }
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+  /* Ícones um pouco mais encorpados (o traço padrão do Lucide é fino para este visual). */
+  svg.lucide {
+    stroke-width: 2.25;
+  }
+  /* Preenchimento automático do navegador (e-mail e senha salvos): sem o fundo azulado que o
+     Chrome põe por cima — o campo fica com a cor normal (o foco usa outline, não sombra). */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--color-slate-900);
+    caret-color: var(--color-slate-900);
+    -webkit-box-shadow: 0 0 0 1000px var(--color-surface) inset;
+    box-shadow: 0 0 0 1000px var(--color-surface) inset;
+    transition: background-color 600000s 0s;
+  }
+}
+
+/*
+ * Modo escuro (classe `dark` no <html>, ver `lib/theme.ts`) do “Papel”: as mesmas classes, com as
+ * escalas invertidas. Grafites neutros, não preto: conteúdo #191919 < menu #202020 < cartões
+ * #222/#252525 < campos #262626. Etiquetas viram fundos escuros tingidos com texto claro; o botão
+ * principal vira quase branco com texto escuro.
+ */
+html.dark {
+  --color-ink: #e3e2e0;
+  --color-white: #252525;
+  --color-logo: #6cb6ea;
+  --color-frame: #202020;
+  --color-surface: #191919;
+  --color-raised: #222222;
+  --color-sunken: #262626;
+  --color-selected: #2c2c2c;
+
+  --color-primary: #ececeb;
+  --color-primary-hover: #ffffff;
+  --color-on-primary: #191919;
+  --color-switch: #ececeb;
+
+  --color-slate-50: #202020;
+  --color-slate-100: #2a2a2a;
+  --color-slate-200: #2f2f2f;
+  --color-slate-300: #3b3b3b;
+  --color-slate-400: #6b6b69;
+  --color-slate-500: #9b9a97;
+  --color-slate-600: #b4b3b0;
+  --color-slate-700: #cfcecb;
+  --color-slate-800: #e3e2e0;
+  --color-slate-900: #efeeec;
+  --color-slate-950: #ffffff;
+
+  --color-brand-50: #1b2c3a;
+  --color-brand-100: #1f3445;
+  --color-brand-200: #284a63;
+  --color-brand-300: #34658a;
+  --color-brand-400: #4c87b5;
+  --color-brand-500: #529cca;
+  --color-brand-600: #6cb6ea;
+  --color-brand-700: #7cc0ef;
+  --color-brand-800: #a6d4f5;
+  --color-brand-900: #d3ebfb;
+
+  --color-tag-red: #f4a9a3;
+  --color-tag-red-bg: #3e2523;
+  --color-tag-blue: #8ecbf3;
+  --color-tag-blue-bg: #1d3240;
+  --color-tag-green: #9ad3a4;
+  --color-tag-green-bg: #213226;
+  --color-tag-yellow: #e8c879;
+  --color-tag-yellow-bg: #3a3020;
+  --color-tag-gray: #c4c3c0;
+  --color-tag-gray-bg: #2c2c2c;
+
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.2);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.25);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.3);
+  --shadow-lg: 0 8px 24px rgb(0 0 0 / 0.35);
+  --shadow-xl: 0 12px 32px rgb(0 0 0 / 0.4);
+  --shadow-2xl: 0 16px 48px rgb(0 0 0 / 0.5);
+
+  --color-red-50: oklch(0.28 0.06 25);
+  --color-red-100: oklch(0.32 0.08 25);
+  --color-red-200: oklch(0.4 0.1 25);
+  --color-red-500: oklch(0.68 0.19 25);
+  --color-red-600: oklch(0.72 0.17 25);
+  --color-red-700: oklch(0.78 0.14 25);
+  --color-red-800: oklch(0.84 0.1 25);
+  --color-red-900: oklch(0.9 0.06 25);
+
+  --color-amber-50: oklch(0.29 0.05 75);
+  --color-amber-100: oklch(0.33 0.06 75);
+  --color-amber-200: oklch(0.41 0.08 75);
+  --color-amber-400: oklch(0.72 0.14 75);
+  --color-amber-600: oklch(0.78 0.14 75);
+  --color-amber-700: oklch(0.82 0.13 80);
+  --color-amber-800: oklch(0.87 0.1 85);
+  --color-amber-900: oklch(0.91 0.07 90);
+  --color-amber-950: oklch(0.95 0.04 90);
+
+  --color-emerald-50: oklch(0.28 0.045 160);
+  --color-emerald-100: oklch(0.32 0.055 160);
+  --color-emerald-200: oklch(0.4 0.07 160);
+  --color-emerald-500: oklch(0.72 0.15 160);
+  --color-emerald-600: oklch(0.76 0.13 160);
+  --color-emerald-700: oklch(0.8 0.11 160);
+  --color-emerald-800: oklch(0.85 0.09 160);
+  --color-emerald-900: oklch(0.9 0.06 160);
+
+  --color-sky-50: oklch(0.28 0.04 235);
+  --color-sky-800: oklch(0.85 0.07 235);
+
+  /* “Cor conforme o valor” nas tabelas do relatório. */
+  --color-blue-700: oklch(0.78 0.12 255);
+  --color-green-700: oklch(0.8 0.15 145);
+}
+
+/*
+ * A folha do relatório (tela, prévia do editor e a camada que mede as folhas) mantém a fonte de
+ * antes e, no claro, os tons de antes — os mais próximos do PDF. No escuro ela acompanha o sistema
+ * (só na tela: o PDF e o Excel saem sempre brancos, gerados no servidor).
+ */
+.report-sheet {
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+html:not(.dark) .report-sheet {
+  --color-ink: #111827;
+  --color-slate-50: oklch(98.4% 0.003 247.858);
+  --color-slate-100: oklch(96.8% 0.007 247.896);
+  --color-slate-200: oklch(92.9% 0.013 255.508);
+  --color-slate-300: oklch(86.9% 0.022 252.894);
+  --color-slate-400: oklch(70.4% 0.04 256.788);
+  --color-slate-500: oklch(55.4% 0.046 257.417);
+  --color-slate-600: oklch(44.6% 0.043 257.281);
+  --color-slate-700: oklch(37.2% 0.044 257.287);
+  --color-slate-800: oklch(27.9% 0.041 260.031);
+  --color-slate-900: oklch(20.8% 0.042 265.755);
+  --color-slate-950: oklch(12.9% 0.042 264.695);
+}
+
+/*
+ * Barras de rolagem discretas em todo o sistema: finas, arredondadas, sem trilho; ficam mais
+ * visíveis ao passar o mouse na área. Chrome/Edge/Safari pelos pseudo-elementos; Firefox pelas
+ * propriedades padrão (que, no Chrome, desligariam os pseudo-elementos — por isso o @supports).
+ */
+@layer base {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background-clip: padding-box;
+    background-color: var(--color-slate-300);
+  }
+  :hover::-webkit-scrollbar-thumb {
+    background-color: var(--color-slate-400);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-slate-500);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-slate-300) transparent;
+    }
+  }
+}
+
+/*
+ * A IA (Copilot): a única cor “viva” do sistema — um degradê azul → violeta → ciano, só na marca
+ * da IA e no texto de “analisando”. Animações só enquanto ela trabalha; quem pede menos movimento
+ * vê tudo parado.
+ */
+:root {
+  --ai-1: #2e7ab8;
+  --ai-2: #7c5cff;
+  --ai-3: #1fb5d1;
+  --ai-gradient: linear-gradient(120deg, var(--ai-1), var(--ai-2) 55%, var(--ai-3));
+}
+html.dark {
+  --ai-1: #6cb6ea;
+  --ai-2: #a78bfa;
+  --ai-3: #5eead4;
+}
+
+@keyframes ai-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ai-breathe {
+  0%,
+  100% {
+    transform: scale(0.86);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* “Analisando o pedido…”: o texto com um brilho passando. */
+.ai-shimmer {
+  background: linear-gradient(
+      90deg,
+      var(--color-slate-500) 0%,
+      var(--color-slate-500) 35%,
+      var(--ai-2) 50%,
+      var(--color-slate-500) 65%,
+      var(--color-slate-500) 100%
+    )
+    0 0 / 200% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: ai-shimmer 2.4s linear infinite;
+}
+.ai-breathe {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ai-breathe 1.6s ease-in-out infinite;
+}
+
+/* O anel da bolinha da IA: um contorno em degradê que gira enquanto ela trabalha. */
+.ai-ring {
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  padding: 2px;
+  background: conic-gradient(from 0deg, var(--ai-1), var(--ai-2), var(--ai-3), var(--ai-1));
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: ai-spin 2.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-shimmer,
+  .ai-breathe,
+  .ai-ring {
+    animation: none;
+  }
+}

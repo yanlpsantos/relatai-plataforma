@@ -1,0 +1,182 @@
+{#- HTML de impressão do relatório pronto (PDF). Autoescape ligado: todo texto vem do banco ou
+    de quem montou o relatório e sai como texto, nunca como HTML. -#}
+{%- macro runs(content) -%}
+  {%- for run in content -%}
+    <span class="{% if 'bold' in run.marks %}b {% endif %}{% if 'italic' in run.marks %}i {% endif %}{% if 'underline' in run.marks %}u{% endif %}">{{ run.text }}</span>
+  {%- endfor -%}
+{%- endmacro -%}
+
+{%- macro totals(label, items, width, grand=false) -%}
+  <tr class="totals{% if grand %} grand{% endif %}">
+    <td colspan="{{ width }}"><span class="muted">{{ label }}</span>
+      {%- for total in items %}<span class="total">{{ total.label }}: <span class="num">{{ total.cell.text }}</span></span>{% endfor -%}
+    </td>
+  </tr>
+{%- endmacro -%}
+
+{%- macro rows(table, items, width) -%}
+  {%- set stripe = namespace(n=0) -%}
+  {%- for item in items -%}
+    {%- if item.type == 'row' -%}
+      <tr class="row{% if table.style.striped and stripe.n % 2 == 1 %} striped{% endif %}{% if item.total %} b{% endif %}">
+        {%- for cell in item.cells -%}
+          {%- set column = table.columns[loop.index0] -%}
+          {%- set tone = item.tones[loop.index0] if item.tones else none -%}
+          {%- set bar = bar_width(table, loop.index0, cell) if not item.total else none -%}
+          <td class="al-{{ column.align }}{% if column.align == 'right' %} num{% endif %}{% if tone %} tone-{{ tone }}{% endif %}"
+            {%- if bar %} style="background: linear-gradient(to right, rgba(147, 197, 253, 0.55) {{ bar }}%, transparent {{ bar }}%)"{% endif %}>{{ cell.text }}</td>
+        {%- endfor -%}
+      </tr>
+      {%- set stripe.n = stripe.n + 1 -%}
+    {%- else -%}
+      <tr class="group level-{{ item.level }}"><th colspan="{{ width }}" style="padding-left: {{ (item.level - 1) * 12 }}pt">{{ item.title }}</th></tr>
+      {{- rows(table, item['items'], width) -}}
+      {%- if item.subtotals %}{{ totals('Subtotal de ' ~ item.value.text, item.subtotals, width) }}{% endif -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endmacro -%}
+
+{#- Sem avisos do sistema na folha (“Mostrando X de Y…”, “N registros”): o relatório sai limpo. -#}
+{%- macro counted(block) -%}
+  {%- if block.empty_message %}<p class="empty">{{ block.empty_message }}</p>{% else %}{{ caller() }}{% endif -%}
+{%- endmacro -%}
+
+{%- macro block(b) -%}
+  {%- if b.type == 'heading' -%}
+    <div class="h h{{ b.level }} al-{{ b.align }}">{{ runs(b.content) }}</div>
+  {%- elif b.type == 'paragraph' -%}
+    <p class="p al-{{ b.align }}">{{ runs(b.content) }}</p>
+  {%- elif b.type == 'page_break' -%}
+    <div class="page-break"></div>
+  {%- elif b.type == 'page_number' -%}
+    <p class="page-number al-{{ b.align }}">{% if measuring is not none %}Página 999 de 999{% endif %}</p>
+  {%- elif b.type == 'image' -%}
+    <div class="image al-{{ b.align }}">
+      {%- if b.image_id in images -%}
+        <img src="{{ images[b.image_id] }}" alt="{{ b.alt or '' }}" style="width: {{ b.width_pct }}%">
+      {%- else -%}
+        <span class="muted">(imagem indisponível)</span>
+      {%- endif -%}
+    </div>
+  {%- elif b.type == 'data_table' -%}
+    {%- set width = b.columns | length -%}
+    {%- call counted(b) -%}
+      {#- Uma página por grupo: uma tabela (com os títulos) por grupo do primeiro nível. -#}
+      {%- set parts = [] if b.page_per_group else [b['items']] -%}
+      {%- if b.page_per_group %}{% for group in b['items'] %}{% set _ = parts.append([group]) %}{% endfor %}{% endif -%}
+      {%- for part in parts -%}
+      {%- if not loop.first %}<div class="page-break"></div>{% endif -%}
+      {#- Tabela mais larga que a página: `fit_scale` (ver pdf.py) encolhe a letra e os espaços. -#}
+      <table class="data lines-{{ b.style.lines }}{% if b.style.compact %} compact{% endif %}{% if b.columns | selectattr('width_pct') | list %} fixed{% endif %}" data-fit="{{ b.fit_id }}"
+        {%- if b.fit_scale %} style="font-size: {{ '%.2f' | format((7.5 if b.style.compact else 8.5) * b.fit_scale * report.page.font_size / 9) }}pt"{% endif %}>
+        <thead><tr>
+          {%- for column in b.columns -%}
+            <th class="al-{{ column.align }}"{% if column.width_pct %} style="width: {{ column.width_pct }}%"{% endif %}>{{ column.title }}</th>
+          {%- endfor -%}
+        </tr></thead>
+        <tbody>
+          {{- rows(b, part, width) -}}
+          {%- if loop.last and b.totals %}{{ totals('Total geral', b.totals, width, grand=true) }}{% endif -%}
+        </tbody>
+      </table>
+      {%- endfor -%}
+    {%- endcall -%}
+  {%- elif b.type == 'chart' -%}
+    <div class="chart"><img src="{{ svg_uri(b.svg) }}" alt="{{ b.title or (b.value_label ~ ' por ' ~ b.group_label) }}"></div>
+  {%- elif b.type == 'record_section' -%}
+    {%- call counted(b) -%}
+      {%- for record in b.records -%}
+        <div class="record{% if not loop.first %}{% if b.page_break_between %} new-page{% else %} ruled{% endif %}{% endif %}">
+          {%- for inner in record.content %}{{ block(inner) }}{% endfor -%}
+        </div>
+      {%- endfor -%}
+    {%- endcall -%}
+  {%- endif -%}
+{%- endmacro -%}
+
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>{{ title }}</title>
+<style>
+  {#- Tamanho da letra do relatório (pt, padrão 9): tudo acompanha na proporção. #}
+  {%- set fs = report.page.font_size / 9 %}
+  @page {
+    size: A4 {{ report.page.orientation }};
+    margin: {{ margin.top }}mm {{ margin.right }}mm {{ margin.bottom }}mm {{ margin.left }}mm;
+    {%- if measuring is none and report.header %}
+    @top-center { content: element(header); vertical-align: top; width: 100%; padding-top: {{ report.page.margins_mm[0] }}mm; }
+    {%- endif %}
+    {%- if measuring is none %}
+    @bottom-center { content: element(footer); vertical-align: bottom; width: 100%; padding-bottom: {{ report.page.margins_mm[2] }}mm; }
+    {%- endif %}
+  }
+  html { font-family: "Liberation Sans", "DejaVu Sans", sans-serif; font-size: {{ '%.2f' | format(9.5 * fs) }}pt; color: #0f172a; line-height: 1.35; }
+  body { margin: 0; }
+  #header { position: running(header); }
+  #footer { position: running(footer); }
+  #header, #footer { font-size: {{ '%.2f' | format(9 * fs) }}pt; }
+  .page-number::after { content: "Página " counter(page) " de " counter(pages); }
+  .page-number { color: #64748b; font-size: {{ '%.2f' | format(8 * fs) }}pt; margin: 2pt 0; }
+  .stamp { color: #94a3b8; font-size: 7pt; margin: 3pt 0 0; text-align: left; }
+  .b { font-weight: bold; } .i { font-style: italic; } .u { text-decoration: underline; }
+  .muted { color: #64748b; }
+  .al-left { text-align: left; } .al-center { text-align: center; } .al-right { text-align: right; } .al-justify { text-align: justify; }
+  .h { font-weight: bold; margin: 6pt 0 3pt; }
+  .h1 { font-size: {{ '%.2f' | format(15 * fs) }}pt; } .h2 { font-size: {{ '%.2f' | format(13 * fs) }}pt; } .h3 { font-size: {{ '%.2f' | format(11 * fs) }}pt; }
+  .p { margin: 2pt 0; white-space: pre-wrap; min-height: 1em; }
+  .page-break { break-after: page; }
+  .image img { max-width: 100%; }
+  .chart { margin: 6pt 0 10pt; break-inside: avoid; }
+  .chart img { width: 100%; max-width: 170mm; }
+  .empty { color: #64748b; font-style: italic; }
+  .record.ruled { border-top: 0.5pt solid #e2e8f0; margin-top: 8pt; padding-top: 8pt; }
+  .record.new-page { break-before: page; }
+  table.data { width: 100%; border-collapse: collapse; font-size: {{ '%.2f' | format(8.5 * fs) }}pt; margin: 6pt 0 2pt; }
+  table.data.compact { font-size: {{ '%.2f' | format(7.5 * fs) }}pt; line-height: 1.2; }
+  table.data.fixed { table-layout: fixed; }
+  table.data.fixed td, table.data.fixed th { overflow-wrap: anywhere; }
+  {#- Espaços em em (≈ 3pt 4pt e 1pt 3pt): acompanham a letra quando a tabela encolhe para caber. #}
+  table.data th, table.data td { padding: 0.353em 0.47em; vertical-align: top; }
+  table.data.compact th, table.data.compact td { padding: 0.133em 0.4em; }
+  table.data thead th { font-weight: bold; color: #334155; vertical-align: bottom; border-bottom: 1.5pt solid #cbd5e1; }
+  table.data tr { break-inside: avoid; }
+  table.data .num { white-space: nowrap; }
+  table.data.fixed .num { white-space: normal; }
+  table.data.lines-rows tr.row { border-bottom: 0.5pt solid #f1f5f9; }
+  table.data.lines-rows tr.group { border-bottom: 0.5pt solid #e2e8f0; }
+  table.data.lines-grid th, table.data.lines-grid td { border: 0.5pt solid #cbd5e1; }
+  {#- Fundos levemente transparentes (≈ #f8fafc no branco): a marca d’água aparece por trás. #}
+  table.data.lines-grid thead th { background: rgba(15, 23, 42, 0.03); }
+  tr.striped { background: rgba(15, 23, 42, 0.03); }
+  tr.group th { text-align: left; font-weight: bold; padding-top: 7pt; }
+  td.tone-red { color: #b91c1c; font-weight: bold; } td.tone-green { color: #15803d; font-weight: bold; }
+  td.tone-amber { color: #b45309; font-weight: bold; } td.tone-blue { color: #1d4ed8; font-weight: bold; }
+  tr.group.level-1 th { color: #0f172a; } tr.group th { color: #334155; }
+  tr.totals td { background: rgba(15, 23, 42, 0.03); font-weight: bold; text-align: right; }
+  tr.totals.grand td { border-top: 1.5pt solid #cbd5e1; }
+  tr.totals .total { margin-left: 10pt; white-space: nowrap; }
+  .num { font-variant-numeric: tabular-nums; }
+  {#- Marca d’água: fixa, repete em todas as páginas, no centro da área útil, atrás do conteúdo. #}
+  .watermark { position: fixed; top: 0; bottom: 0; left: 0; right: 0; z-index: -1; display: flex; align-items: center; justify-content: center; }
+  .watermark img { display: block; }
+</style>
+</head>
+<body>
+{%- if measuring is not none -%}
+  <div id="start"></div>
+  {%- for b in measuring %}{{ block(b) }}{% endfor -%}
+  {%- if measuring_stamp %}<p class="stamp">{{ stamp }}</p>{% endif -%}
+  <div id="end"></div>
+{%- else -%}
+  {%- set mark = report.page.watermark -%}
+  {%- if mark and mark.image_id in images -%}
+    <div class="watermark"><img src="{{ images[mark.image_id] }}" alt="" style="width: {{ mark.width_pct }}%; opacity: {{ mark.opacity_pct / 100 }}"></div>
+  {%- endif -%}
+  {%- if report.header %}<div id="header">{% for b in report.header %}{{ block(b) }}{% endfor %}</div>{% endif -%}
+  <div id="footer">{% for b in report.footer %}{{ block(b) }}{% endfor %}<p class="stamp">{{ stamp }}</p></div>
+  <main>{% for b in report.body %}{{ block(b) }}{% endfor %}</main>
+{%- endif -%}
+</body>
+</html>

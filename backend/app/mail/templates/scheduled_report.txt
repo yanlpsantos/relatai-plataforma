@@ -1,0 +1,9 @@
+{{ body }}
+{% if empty_note %}
+
+{{ empty_note }}
+{% endif %}
+
+Em anexo: {{ files | join(", ") }}
+
+— Enviado automaticamente pelo RelatAI, num agendamento criado por {{ creator }} ({{ organization }}).

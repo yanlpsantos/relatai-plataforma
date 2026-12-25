@@ -1,0 +1,11 @@
+Olá.
+
+Alguém tentou criar uma nova conta no RelatAI usando este e-mail, mas ele já está cadastrado.
+
+Se foi você, basta entrar com sua senha (ou redefini-la na tela de login):
+
+{{ login_link }}
+
+Se não foi você, nenhuma ação é necessária: sua conta continua protegida e nada foi alterado.
+
+— RelatAI

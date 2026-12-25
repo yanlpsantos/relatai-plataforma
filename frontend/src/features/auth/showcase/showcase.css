@@ -1,0 +1,805 @@
+/*
+ * Vitrine das telas de acesso (“Split 3D”, escolhida entre os protótipos): o pedido em português,
+ * as tabelas do banco, os filtros e a folha do relatório em planos de profundidade, girando de leve
+ * com o mouse. É a única área do sistema com movimento contínuo; com “reduzir movimento” ligado,
+ * fica parada na primeira cena. Cores dos tokens do “Papel” (claro e escuro).
+ */
+.ls {
+  --ls-frame: var(--color-frame, #f7f6f3);
+  --ls-surface: var(--color-surface, #fff);
+  --ls-sheet: var(--color-white, #fff);
+  --ls-line: var(--color-slate-200, #eaeaea);
+  --ls-muted: var(--color-slate-500, #6f6e6a);
+  --ls-faint: var(--color-slate-400, #9b9a96);
+  --ls-strong: var(--color-slate-950, #111);
+  --ls-ink: var(--color-ink, #2f3437);
+  --ls-focus: var(--color-brand-500, #2e7ab8);
+  /* ritmo único da vitrine: toda entrada, acendimento e troca usa a mesma duração e a mesma curva */
+  --ls-dur: 0.9s;
+  --ls-move: 1.2s;
+  --ls-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ls-bar: color-mix(in srgb, var(--ls-focus) 20%, transparent);
+  --ls-shadow: rgb(17 17 17 / 0.3);
+  --ls-dot: color-mix(in srgb, var(--ls-strong) 16%, transparent);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  isolation: isolate;
+  container: showcase / inline-size;
+  background: var(--ls-frame);
+}
+:where(.dark) .ls {
+  --ls-shadow: rgb(0 0 0 / 0.75);
+  --ls-dot: color-mix(in srgb, var(--ls-strong) 13%, transparent);
+}
+
+/* ---------- câmera e cena ---------- */
+.ls-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  perspective: 1700px;
+  perspective-origin: 50% 42%;
+  pointer-events: none;
+}
+.ls-rig {
+  position: relative;
+  width: 600px;
+  height: 430px;
+  translate: 40px 10px;
+  transform: rotateX(10deg) rotateY(-18deg);
+  will-change: transform;
+}
+.ls-rig,
+.ls-rig * {
+  transform-style: preserve-3d;
+}
+.ls-rig > * {
+  position: absolute;
+}
+
+
+/* piso pontilhado em perspectiva, abaixo das folhas (gira junto com a cena) */
+.ls-floor {
+  left: -900px;
+  top: 50%;
+  width: 2400px;
+  height: 1600px;
+  margin-top: -800px;
+  background-image: radial-gradient(circle, var(--ls-dot) 1.2px, transparent 1.6px);
+  background-size: 28px 28px;
+  transform: translateY(300px) rotateX(64deg);
+  -webkit-mask-image: radial-gradient(closest-side, #000 25%, transparent 92%);
+  mask-image: radial-gradient(closest-side, #000 25%, transparent 92%);
+  pointer-events: none;
+}
+
+
+/*
+ * Aura: cada peça brilha pela própria silhueta (contorno e um halo suave em volta) enquanto a IA
+ * trabalha nela — o campo do pedido ao digitar, as tabelas do banco ao ler os dados, a folha na
+ * montagem, o indicador e o “pronto” no fim. A aura acende e apaga devagar e respira enquanto está
+ * acesa. Fica num `::before` atrás da peça, então só a opacidade anima.
+ */
+/*
+ * O halo é uma sombra única, bem difusa, da própria peça (segue a silhueta e cai de forma
+ * contínua, sem anéis). Uma sombra simples sai muito mais barata que desfocar um elemento numa
+ * cena 3D que gira a cada quadro; só a opacidade dela anima.
+ */
+.ls-card::before,
+.ls-sheet::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 30px 3px color-mix(in srgb, var(--ls-aura) 50%, transparent);
+  transform: translateZ(-2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ls-dur) var(--ls-ease);
+}
+.ls-sheet::before {
+  box-shadow: 0 0 70px 6px color-mix(in srgb, var(--ls-aura) 36%, transparent);
+}
+/* a borda da peça acesa ganha a cor da aura (uma linha só, a da própria peça) */
+.ls[data-phase='type'] .ls-prompt,
+.ls[data-phase='read'] .ls-src,
+.ls[data-phase='build'] .ls-sheet.is-front,
+.ls[data-phase='done'] .ls-kpi,
+.ls[data-phase='done'] .ls-done {
+  border-color: color-mix(in srgb, var(--ls-aura) 55%, var(--ls-line));
+}
+.ls-prompt {
+  --ls-aura: var(--ai-1, #2e7ab8);
+}
+.ls-src {
+  --ls-aura: var(--ai-1, #2e7ab8);
+}
+.ls-sheet {
+  --ls-aura: var(--ai-1, #2e7ab8);
+}
+.ls-kpi,
+.ls-done {
+  --ls-aura: var(--color-tag-green, #346538);
+}
+.ls[data-phase='type'] .ls-prompt::before,
+.ls[data-phase='read'] .ls-src::before,
+.ls[data-phase='build'] .ls-sheet.is-front::before,
+.ls[data-phase='done'] .ls-kpi::before,
+.ls[data-phase='done'] .ls-done::before {
+  opacity: 1;
+  animation: ls-aura 3.6s ease-in-out var(--ls-dur) infinite;
+}
+/* no fim, a aura só acende depois que o indicador e o “pronto” terminam de aparecer */
+.ls[data-phase='done'] .ls-kpi::before,
+.ls[data-phase='done'] .ls-done::before {
+  transition-delay: var(--ls-dur);
+  animation-delay: calc(var(--ls-dur) * 2);
+}
+@keyframes ls-aura {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+/* ---------- folhas (duas, que trocam de papel: a da frente e a de trás) ---------- */
+.ls-sheet {
+  inset: 0;
+  padding: 26px 30px 20px;
+  border: 1px solid var(--ls-line);
+  border-radius: 12px;
+  background: var(--ls-sheet);
+  color: var(--ls-strong);
+  box-shadow: 0 50px 90px -45px var(--ls-shadow);
+  transition:
+    transform var(--ls-move) var(--ls-ease),
+    border-color var(--ls-dur) var(--ls-ease);
+}
+.ls-sheet::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 13px;
+  background: var(--ls-frame);
+  transform: translateZ(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ls-move) var(--ls-ease);
+}
+.ls-sheet.is-front {
+  transform: translate3d(0, 0, 0);
+}
+.ls-sheet.is-back {
+  transform: translate3d(130px, -80px, -190px);
+}
+.ls-sheet.is-back::after {
+  opacity: 0.55;
+}
+.ls-sheet.is-gone {
+  transform: translate3d(260px, -160px, -380px);
+}
+.ls-sheet.is-enter {
+  transform: translate3d(-50px, 70px, 300px);
+}
+.ls-sheet.is-gone::after,
+.ls-sheet.is-enter::after {
+  opacity: 1;
+}
+.ls-sheet.is-instant,
+.ls-sheet.is-instant::after {
+  transition: none;
+}
+
+.ls-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.ls-head.is-new,
+.ls-xl-bar.is-new {
+  animation: ls-head-in var(--ls-dur) var(--ls-ease);
+}
+@keyframes ls-head-in {
+  from {
+    opacity: 0;
+    transform: translateZ(60px);
+  }
+}
+.ls-head h3 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ls-head p {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--ls-muted);
+}
+.ls-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ls-tag.red {
+  background: var(--color-tag-red-bg, #fdebec);
+  color: var(--color-tag-red, #9f2f2d);
+}
+.ls-tag.green {
+  background: var(--color-tag-green-bg, #edf3ec);
+  color: var(--color-tag-green, #346538);
+}
+.ls-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 24px;
+  margin-bottom: 16px;
+}
+.ls-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--ls-line);
+  border-radius: 6px;
+  background: var(--ls-sheet);
+  font-size: 12px;
+  color: var(--ls-ink);
+  transition:
+    transform var(--ls-dur) var(--ls-ease),
+    opacity var(--ls-dur) var(--ls-ease);
+}
+.ls-chip.is-flying {
+  opacity: 0;
+  transform: translate3d(-90px, -150px, 170px);
+}
+.ls-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--ls-faint);
+}
+
+/* planilha (Excel): nome do arquivo, barra de fórmula, grade com letras e números, abas */
+.ls-xl-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.ls-xl-bar b {
+  flex: 1;
+  font-weight: 600;
+}
+.ls-xl-icon {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: #1d7044;
+  color: #fff;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+.ls-xl-fx {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 26px;
+  margin-bottom: 10px;
+  padding: 0 8px;
+  border: 1px solid var(--ls-line);
+  border-radius: 5px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  color: var(--ls-ink);
+}
+.ls-xl-fx b {
+  padding-right: 10px;
+  border-right: 1px solid var(--ls-line);
+  font-style: italic;
+  font-weight: 500;
+  color: var(--ls-muted);
+}
+.ls-grid {
+  border: 1px solid var(--ls-line);
+  font-size: 12px;
+}
+.ls-grid th,
+.ls-grid td {
+  padding: 5px 8px;
+  border: 1px solid var(--ls-line);
+}
+.ls-grid th:first-child,
+.ls-grid td:first-child,
+.ls-grid th:last-child,
+.ls-grid td:last-child {
+  padding-right: 8px;
+  padding-left: 8px;
+}
+.ls-grid .ls-letters th,
+.ls-grid .ls-n {
+  padding: 2px 6px;
+  background: color-mix(in srgb, var(--ls-strong) 4%, transparent);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--ls-faint);
+  text-align: center;
+}
+.ls-grid thead tr:last-child th:not(.ls-n) {
+  background: var(--color-tag-green-bg, #edf3ec);
+  font-weight: 600;
+  color: var(--color-tag-green, #346538);
+}
+.ls-grid tfoot td {
+  border-top: 2px solid color-mix(in srgb, var(--ls-strong) 30%, transparent);
+}
+.ls-grid .ls-bar {
+  top: 5px;
+  bottom: 5px;
+  left: 8px;
+  width: calc((100% - 16px) * var(--w, 0));
+  border-radius: 2px;
+  background: color-mix(in srgb, #1d7044 24%, transparent);
+}
+.ls-xl-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--ls-muted);
+}
+.ls-xl-tabs span {
+  padding: 3px 10px;
+  border-radius: 5px;
+}
+.ls-xl-tabs span.is-on {
+  background: color-mix(in srgb, var(--ls-strong) 6%, transparent);
+  font-weight: 500;
+  color: var(--ls-strong);
+}
+.ls-xl-tabs em {
+  margin-left: auto;
+  font-style: normal;
+  color: var(--ls-faint);
+}
+.ls-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+.ls-skeleton i {
+  display: block;
+  height: 10px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ls-strong) 6%, transparent);
+}
+.ls-skeleton i:nth-child(1) {
+  width: 46%;
+  height: 14px;
+}
+.ls-skeleton i:nth-child(2) {
+  width: 30%;
+  margin-bottom: 26px;
+}
+
+/* tabela do relatório */
+.ls-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.ls-table th {
+  padding: 0 10px 8px;
+  border-bottom: 1px solid var(--ls-line);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ls-muted);
+  text-align: left;
+  white-space: nowrap;
+}
+.ls-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--ls-line);
+  white-space: nowrap;
+}
+.ls-table th:first-child,
+.ls-table td:first-child {
+  padding-left: 0;
+}
+.ls-table th:last-child,
+.ls-table td:last-child {
+  padding-right: 0;
+}
+.ls-table .r {
+  text-align: right;
+}
+.ls-table .up {
+  color: var(--color-tag-green, #346538);
+}
+.ls-table .down {
+  color: var(--color-tag-red, #9f2f2d);
+}
+.ls-table tfoot td {
+  border-top: 1px solid color-mix(in srgb, var(--ls-strong) 35%, transparent);
+  border-bottom: 0;
+  font-weight: 600;
+}
+.ls-table tbody tr,
+.ls-table tfoot tr {
+  opacity: 0;
+  translate: 0 4px;
+  transition:
+    opacity var(--ls-dur) var(--ls-ease),
+    translate var(--ls-dur) var(--ls-ease);
+}
+.ls-table tr.is-in {
+  opacity: 1;
+  translate: 0 0;
+}
+.ls-bar-cell {
+  position: relative;
+}
+.ls-bar-cell span {
+  position: relative;
+}
+.ls-bar {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 10px;
+  width: calc((100% - 20px) * var(--w, 0));
+  border-radius: 3px;
+  background: var(--ls-bar);
+  transform-origin: left;
+  scale: 0 1;
+  transition: scale var(--ls-dur) var(--ls-ease);
+}
+tr.is-in .ls-bar {
+  scale: 1 1;
+}
+
+/* ---------- peças flutuantes ---------- */
+.ls-bob {
+  animation: ls-bob var(--d, 7s) ease-in-out infinite;
+  animation-delay: var(--dl, 0s);
+}
+@keyframes ls-bob {
+  50% {
+    translate: 0 -9px;
+  }
+}
+.ls-card {
+  border: 1px solid var(--ls-line);
+  border-radius: 10px;
+  background: var(--ls-surface);
+  color: var(--ls-strong);
+  box-shadow: 0 18px 40px -22px var(--ls-shadow);
+  /* camada própria: o navegador desenha a peça reta e só depois a inclina (bordas sem serrilhado) */
+  will-change: transform;
+  outline: 1px solid transparent;
+  backface-visibility: hidden;
+}
+.ls-n-prompt {
+  left: -70px;
+  top: -64px;
+  width: 500px;
+  transform: translateZ(130px);
+}
+.ls-n-src1 {
+  left: -230px;
+  top: 120px;
+  width: 190px;
+  transform: translateZ(70px);
+}
+.ls-n-src2 {
+  left: -190px;
+  top: 268px;
+  width: 190px;
+  transform: translateZ(170px);
+}
+.ls-n-kpi {
+  right: -140px;
+  top: 54px;
+  width: 200px;
+  transform: translateZ(110px);
+}
+.ls-n-done {
+  right: -60px;
+  bottom: -40px;
+  transform: translateZ(200px);
+}
+
+.ls-prompt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 54px;
+  padding: 0 10px 0 18px;
+  border-radius: 12px;
+  font-size: 15px;
+  transition: border-color var(--ls-dur) var(--ls-ease);
+}
+.ls-prompt-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ls-caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.05em;
+  margin-left: 1px;
+  background: currentColor;
+  vertical-align: -0.16em;
+  animation: ls-blink 1s steps(1) infinite;
+}
+@keyframes ls-blink {
+  50% {
+    opacity: 0;
+  }
+}
+.ls-send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--color-primary, #111);
+  color: var(--color-on-primary, #fff);
+  transition: opacity 0.2s;
+}
+.ls-prompt.is-idle .ls-send {
+  opacity: 0.25;
+}
+
+.ls-src {
+  padding: 10px 12px 12px;
+  transition:
+    transform var(--ls-dur) var(--ls-ease),
+    border-color var(--ls-dur) var(--ls-ease);
+}
+.ls-src-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.ls-src-head svg {
+  width: 13px;
+  height: 13px;
+  color: var(--color-tag-blue, #1f6c9f);
+}
+.ls-src-head span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ls-src-head small {
+  white-space: nowrap;
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ls-faint);
+}
+.ls-src ul {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 8px;
+}
+.ls-src li {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--ls-muted);
+}
+.ls-src.is-on {
+  transform: translateZ(36px);
+}
+.ls-src.is-on li {
+  color: var(--ls-ink);
+}
+/* chegada dos dados: nome e campos entram em cascata */
+.ls-src.is-fresh li {
+  animation: ls-field-in var(--ls-dur) var(--ls-ease) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+/* fim do pedido: os campos se apagam de baixo para cima (e o nome por último) */
+.ls-src.is-erasing li,
+.ls-src.is-erasing .ls-src-head {
+  animation: ls-field-out calc(var(--ls-dur) * 0.7) var(--ls-ease) both;
+  animation-delay: calc(var(--j, 0) * 45ms);
+}
+@keyframes ls-field-out {
+  to {
+    opacity: 0;
+    translate: -6px 0;
+  }
+}
+/* aguardando os dados: contorno vazio, como a folha antes do relatório */
+.ls-ph {
+  display: block;
+  height: 8px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ls-strong) 8%, transparent);
+}
+.ls-src.is-waiting .ls-src-head .ls-ph {
+  width: 52%;
+  height: 10px;
+}
+.ls-src.is-waiting li {
+  padding-block: 4px;
+}
+.ls-src.is-waiting li .ls-ph {
+  width: var(--w, 60%);
+}
+@keyframes ls-field-in {
+  from {
+    opacity: 0;
+    translate: -6px 0;
+  }
+}
+/* os campos que ligam as duas tabelas */
+.ls-src li {
+  margin: 0 -5px;
+  padding: 0 5px;
+  border-radius: 4px;
+  transition:
+    background-color var(--ls-dur) var(--ls-ease),
+    color var(--ls-dur) var(--ls-ease);
+}
+.ls-src li.is-key {
+  background: color-mix(in srgb, var(--ai-1, #2e7ab8) 16%, transparent);
+  color: var(--ls-strong);
+}
+
+/* o relacionamento: curva entre as tabelas (desenhada aos poucos), com um ponto em cada ponta */
+.ls-links {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.ls-links path {
+  fill: none;
+  stroke: var(--ai-1, #2e7ab8);
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition:
+    stroke-dashoffset var(--ls-dur) var(--ls-ease),
+    opacity var(--ls-dur) var(--ls-ease);
+}
+.ls-link-line {
+  stroke-width: 1.6;
+  opacity: 0;
+}
+.ls-link-glow {
+  stroke-width: 5;
+  opacity: 0;
+}
+.ls-link-dot {
+  fill: var(--ai-1, #2e7ab8);
+  opacity: 0;
+  transition: opacity var(--ls-dur) var(--ls-ease);
+}
+.ls-links.is-on path {
+  stroke-dashoffset: 0;
+}
+.ls-links.is-on .ls-link-line {
+  opacity: 0.9;
+}
+.ls-links.is-on .ls-link-glow {
+  opacity: 0.16;
+}
+.ls-links.is-on .ls-link-dot {
+  opacity: 1;
+}
+
+.ls-kpi {
+  padding: 14px 16px 16px;
+}
+.ls-kpi-label {
+  font-size: 12px;
+  color: var(--ls-muted);
+}
+.ls-kpi-value {
+  margin-top: 8px;
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+.ls-kpi-note {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--color-tag-green, #346538);
+}
+.ls-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ls-done svg {
+  color: var(--color-tag-green, #346538);
+}
+.ls-kpi,
+.ls-done {
+  transition:
+    transform var(--ls-dur) var(--ls-ease),
+    opacity var(--ls-dur) var(--ls-ease),
+    border-color var(--ls-dur) var(--ls-ease);
+}
+.ls-kpi.is-off,
+.ls-done.is-off {
+  opacity: 0;
+  transform: translateZ(-40px) scale(0.92);
+}
+
+/* a cena acompanha a largura da área (no celular vira uma faixa acima do formulário) */
+@container showcase (max-width: 980px) {
+  .ls-scene {
+    scale: 0.86;
+  }
+}
+@container showcase (max-width: 860px) {
+  .ls-scene {
+    scale: 0.74;
+  }
+}
+@container showcase (max-width: 740px) {
+  .ls-scene {
+    scale: 0.62;
+  }
+}
+@container showcase (max-width: 620px) {
+  .ls-scene {
+    scale: 0.52;
+  }
+}
+@container showcase (max-width: 480px) {
+  .ls-scene {
+    scale: 0.44;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ls *,
+  .ls *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

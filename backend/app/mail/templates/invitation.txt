@@ -1,0 +1,11 @@
+Olá, {{ name }}.
+
+{{ inviter }} convidou você para usar o RelatAI na empresa {{ organization }}.
+Para entrar, crie a sua senha no link abaixo:
+
+{{ link }}
+
+O link vale por {{ valid_days }} dias e só pode ser usado uma vez. Se você não esperava este
+convite, ignore este e-mail.
+
+— RelatAI

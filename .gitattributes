@@ -1,0 +1,21 @@
+# Mesmos arquivos no Windows, no Mac e no Linux.
+#
+# Sem isto, o Git do Windows (core.autocrlf=true) troca LF por CRLF ao clonar: os scripts .sh
+# passam a falhar dentro dos contêineres (“set: Illegal option -”) e o backend não sobe.
+* text=auto eol=lf
+*.sh text eol=lf
+
+# Binários: nunca converter.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.gif binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.pdf binary
+*.xlsx binary
+*.gz binary
+*.zip binary

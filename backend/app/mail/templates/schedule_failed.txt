@@ -1,0 +1,13 @@
+Olá, {{ name }}.
+
+O envio agendado do relatório "{{ report }}" ({{ when }}) não deu certo. O RelatAI tentou de
+novo e não conseguiu.
+
+Motivo: {{ reason }}
+
+Ver o agendamento: {{ link }}
+
+Os próximos envios continuam marcados. Se o problema continuar, ajuste o relatório ou o
+agendamento.
+
+— RelatAI

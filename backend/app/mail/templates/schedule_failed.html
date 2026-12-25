@@ -1,0 +1,8 @@
+{% extends "_layout.html" %}
+{% block content %}
+<p style="margin:0 0 16px;">Olá, {{ name }}.</p>
+<p style="margin:0 0 16px;">O envio agendado do relatório <strong>{{ report }}</strong> ({{ when }}) não deu certo. O RelatAI tentou de novo e não conseguiu.</p>
+<p style="margin:0 0 16px;padding:10px 12px;background:#fef2f2;border-radius:8px;color:#991b1b;">{{ reason }}</p>
+{% with url=link, label="Ver o agendamento" %}{% include "_button.html" %}{% endwith %}
+<p style="margin:0;font-size:13px;color:#64748b;">Os próximos envios continuam marcados. Se o problema continuar, ajuste o relatório ou o agendamento.</p>
+{% endblock %}

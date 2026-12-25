@@ -1,0 +1,7 @@
+{% extends "_layout.html" %}
+{% block content %}
+<p style="margin:0 0 16px;">Olá, {{ name }}.</p>
+<p style="margin:0 0 16px;">{{ inviter }} convidou você para usar o RelatAI na empresa <strong>{{ organization }}</strong>. Para entrar, crie a sua senha no botão abaixo:</p>
+{% with url=link, label="Aceitar o convite" %}{% include "_button.html" %}{% endwith %}
+<p style="margin:0;font-size:13px;color:#64748b;">O link vale por {{ valid_days }} dias e só pode ser usado uma vez. Se você não esperava este convite, ignore este e-mail.</p>
+{% endblock %}
